@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Spell & Sparkle</title>
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+  html, body { margin: 0; padding: 0; }
+  * { box-sizing: border-box; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useRef, useCallback } = React;
+
+
+// ---------- Word banks ----------
+const PLAYERS = {
+  mila: {
+    name: "Mila",
+    grade: "Grade 1",
+    tagline: "Berries, koalas & jungle friends",
+    accent: "#e0538a",
+    accent2: "#f4a53f",
+    bg: "#fff7ec",
+    bg2: "#ffe8d1",
+    ink: "#5b3a29",
+    font: "'Baloo 2', system-ui, sans-serif",
+    words: [
+      { word: "koala", emoji: "🐨", clue: "A cuddly grey animal that sleeps in trees and eats eucalyptus" },
+      { word: "monkey", emoji: "🐒", clue: "A playful animal that swings through the trees" },
+      { word: "giraffe", emoji: "🦒", clue: "The tallest animal, with a very long neck" },
+      { word: "berry", emoji: "🫐", clue: "A small, juicy, sweet fruit" },
+      { word: "apple", emoji: "🍎", clue: "A round fruit, red or green" },
+      { word: "honey", emoji: "🍯", clue: "A sweet, sticky food that bees make" },
+      { word: "banana", emoji: "🍌", clue: "A long yellow fruit monkeys love" },
+      { word: "lion", emoji: "🦁", clue: "The king of the jungle, with a big mane" },
+      { word: "zebra", emoji: "🦓", clue: "A horse-like animal with black and white stripes" },
+      { word: "cookie", emoji: "🍪", clue: "A sweet, round treat baked in the oven" },
+      { word: "jungle", emoji: "🌴", clue: "A thick, green forest full of wild animals" },
+      { word: "panda", emoji: "🐼", clue: "A black and white bear that eats bamboo" },
+    ],
+  },
+  mari: {
+    name: "Mari",
+    grade: "Grade 4",
+    tagline: "Ballet, sketchbooks & stage lights",
+    accent: "#c8577a",
+    accent2: "#8c6fb3",
+    bg: "#fbf5f8",
+    bg2: "#eee1f0",
+    ink: "#3d2b3f",
+    font: "'Playfair Display', Georgia, serif",
+    words: [
+      { word: "ballet", emoji: "🩰", clue: "A graceful style of dance performed on your toes" },
+      { word: "ballerina", emoji: "💃", clue: "A girl who performs this graceful dance" },
+      { word: "dancer", emoji: "🕺", clue: "Someone who moves skillfully to music" },
+      { word: "twirl", emoji: "🌀", clue: "To spin around quickly" },
+      { word: "costume", emoji: "👗", clue: "Special clothes worn for a performance" },
+      { word: "rehearsal", emoji: "🎭", clue: "A practice session before the real show" },
+      { word: "pencil", emoji: "✏️", clue: "A tool used for writing or drawing" },
+      { word: "sketch", emoji: "📝", clue: "A quick, rough drawing" },
+      { word: "crayon", emoji: "🖍️", clue: "A colorful wax stick used for drawing" },
+      { word: "palette", emoji: "🎨", clue: "A board where an artist mixes colors" },
+      { word: "artist", emoji: "🧑‍🎨", clue: "Someone who creates paintings or drawings" },
+      { word: "canvas", emoji: "🖼️", clue: "The cloth surface a painter paints on" },
+    ],
+  },
+};
+
+const ROUNDS = 8;
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function speechSupported() {
+  return typeof window !== "undefined" && "speechSynthesis" in window;
+}
+
+function speak(text) {
+  if (!speechSupported()) return false;
+  try {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 0.85;
+    u.pitch = 1.05;
+    window.speechSynthesis.speak(u);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+// ---------- Picker screen ----------
+function Picker({ onPick }) {
+  return (
+    <div style={styles.pickerWrap}>
+      <style>{FONT_IMPORT}</style>
+      <div style={styles.pickerHeader}>
+        <div style={styles.pickerEyebrow}>SPELL &amp; SPARKLE</div>
+        <h1 style={styles.pickerTitle}>Who's playing today?</h1>
+      </div>
+      <div style={styles.pickerCards}>
+        {Object.entries(PLAYERS).map(([key, p]) => (
+          <button
+            key={key}
+            onClick={() => onPick(key)}
+            style={{
+              ...styles.pickerCard,
+              background: `linear-gradient(160deg, ${p.bg}, ${p.bg2})`,
+              borderColor: p.accent,
+            }}
+          >
+            <div style={{ fontSize: 56, marginBottom: 8 }}>
+              {key === "mila" ? "🐨" : "🩰"}
+            </div>
+            <div style={{ ...styles.pickerName, color: p.ink, fontFamily: p.font }}>
+              {p.name}
+            </div>
+            <div style={{ ...styles.pickerGrade, color: p.accent }}>{p.grade}</div>
+            <div style={{ ...styles.pickerTagline, color: p.ink }}>{p.tagline}</div>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ---------- Star rating from elapsed time ----------
+function starsFor(seconds) {
+  if (seconds <= 4) return 3;
+  if (seconds <= 8) return 2;
+  return 1;
+}
+
+// ---------- Game screen ----------
+function Game({ playerKey, onExit }) {
+  const p = PLAYERS[playerKey];
+  const [queue] = useState(() => shuffle(p.words).slice(0, ROUNDS));
+  const [round, setRound] = useState(0);
+  const [input, setInput] = useState("");
+  const [status, setStatus] = useState("playing"); // playing | correct | wrong | done
+  const [score, setScore] = useState(0);
+  const [streak, setStreak] = useState(0);
+  const [bestStreak, setBestStreak] = useState(0);
+  const [roundStart, setRoundStart] = useState(() => Date.now());
+  const [lastGain, setLastGain] = useState(null);
+  const [peeking, setPeeking] = useState(false);
+  const [soundOk, setSoundOk] = useState(true);
+  const inputRef = useRef(null);
+  const isMila = playerKey === "mila";
+
+  const current = queue[round];
+
+  const announce = useCallback((word) => {
+    setTimeout(() => {
+      const ok = speak(word);
+      setSoundOk(ok);
+    }, 200);
+  }, []);
+
+  function peek() {
+    setPeeking(true);
+    setTimeout(() => setPeeking(false), 1400);
+  }
+
+  useEffect(() => {
+    if (current) announce(current.word);
+    setRoundStart(Date.now());
+    setInput("");
+    setStatus("playing");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [round]);
+
+  useEffect(() => {
+    if (status === "playing") inputRef.current?.focus();
+  }, [status, round]);
+
+  function submit() {
+    if (status !== "playing") return;
+    const elapsedSec = (Date.now() - roundStart) / 1000;
+    const isCorrect =
+      input.trim().toLowerCase() === current.word.toLowerCase();
+
+    if (isCorrect) {
+      const base = 100;
+      const timeBonus = Math.max(0, Math.round(50 - elapsedSec * 5));
+      const newStreak = streak + 1;
+      const streakBonus = newStreak * 5;
+      const gained = base + timeBonus + streakBonus;
+      setScore((s) => s + gained);
+      setStreak(newStreak);
+      setBestStreak((b) => Math.max(b, newStreak));
+      setLastGain({ gained, stars: starsFor(elapsedSec) });
+      setStatus("correct");
+    } else {
+      setStreak(0);
+      setLastGain(null);
+      setStatus("wrong");
+    }
+  }
+
+  function next() {
+    if (round + 1 >= queue.length) {
+      setStatus("done");
+    } else {
+      setRound((r) => r + 1);
+    }
+  }
+
+  if (!current || status === "done") {
+    return (
+      <ResultsScreen
+        p={p}
+        score={score}
+        bestStreak={bestStreak}
+        onReplay={() => {
+          setRound(0);
+          setScore(0);
+          setStreak(0);
+          setBestStreak(0);
+        }}
+        onSwitch={onExit}
+      />
+    );
+  }
+
+  return (
+    <div
+      style={{
+        ...styles.gameWrap,
+        background: `linear-gradient(180deg, ${p.bg}, ${p.bg2})`,
+        fontFamily: p.font,
+        color: p.ink,
+      }}
+    >
+      <style>{FONT_IMPORT}</style>
+      <div style={styles.topBar}>
+        <button onClick={onExit} style={{ ...styles.smallBtn, borderColor: p.accent, color: p.accent }}>
+          ← Switch player
+        </button>
+        <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
+          <Badge label="Score" value={score} accent={p.accent} />
+          <Badge label="Streak" value={streak} accent={p.accent2} />
+          <Badge label="Word" value={`${round + 1}/${queue.length}`} accent={p.ink} />
+        </div>
+      </div>
+
+      <div style={styles.stage}>
+        <div style={{ fontSize: 110, lineHeight: 1, filter: status === "wrong" ? "grayscale(0.3)" : "none" }}>
+          {current.emoji}
+        </div>
+
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
+          <button
+            type="button"
+            onClick={() => setSoundOk(speak(current.word))}
+            style={{ ...styles.speakBtn, background: p.accent }}
+            aria-label="Hear the word again"
+          >
+            🔊 Hear it again
+          </button>
+          {!isMila && status === "playing" && (
+            <button
+              type="button"
+              onClick={peek}
+              style={{ ...styles.speakBtn, background: p.accent2 }}
+              aria-label="Peek at the clue"
+            >
+              👁️ Peek
+            </button>
+          )}
+        </div>
+
+        {!soundOk && (
+          <div style={{ fontSize: 13, opacity: 0.65, marginTop: -10 }}>
+            No sound here? Use the clue {isMila ? "below" : "(tap 👁️ Peek)"} instead.
+          </div>
+        )}
+
+        {isMila && status === "playing" && (
+          <div style={styles.milaHint}>{current.clue}</div>
+        )}
+
+        {!isMila && peeking && status === "playing" && (
+          <div style={styles.milaHint}>{current.clue}</div>
+        )}
+
+        {status !== "playing" ? (
+          <div style={{ textAlign: "center" }}>
+            <div style={styles.revealWord}>{current.word}</div>
+            {status === "correct" ? (
+              <div style={{ ...styles.feedback, color: "#2e8b57" }}>
+                {"⭐".repeat(lastGain?.stars || 1)} Nice! +{lastGain?.gained} pts
+              </div>
+            ) : (
+              <div style={{ ...styles.feedback, color: "#c0392b" }}>
+                So close — that's the word above. Try the next one!
+              </div>
+            )}
+            <button
+              onClick={next}
+              autoFocus
+              style={{ ...styles.nextBtn, background: p.accent2 }}
+            >
+              {round + 1 >= queue.length ? "See results →" : "Next word →"}
+            </button>
+          </div>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14 }}>
+            <input
+              ref={inputRef}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") submit();
+              }}
+              placeholder="Type what you hear…"
+              autoComplete="off"
+              spellCheck="false"
+              style={{ ...styles.input, borderColor: p.accent }}
+            />
+            <button
+              type="button"
+              onClick={() => submit()}
+              style={{ ...styles.submitBtn, background: p.accent }}
+            >
+              Check ✓
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Badge({ label, value, accent }) {
+  return (
+    <div style={{ textAlign: "center" }}>
+      <div style={{ fontSize: 11, opacity: 0.65, letterSpacing: 1 }}>{label.toUpperCase()}</div>
+      <div style={{ fontSize: 20, fontWeight: 700, color: accent }}>{value}</div>
+    </div>
+  );
+}
+
+function ResultsScreen({ p, score, bestStreak, onReplay, onSwitch }) {
+  return (
+    <div
+      style={{
+        ...styles.gameWrap,
+        background: `linear-gradient(180deg, ${p.bg}, ${p.bg2})`,
+        fontFamily: p.font,
+        color: p.ink,
+        justifyContent: "center",
+      }}
+    >
+      <style>{FONT_IMPORT}</style>
+      <div style={{ fontSize: 80 }}>{score > 900 ? "🏆" : "🎉"}</div>
+      <h2 style={{ fontSize: 34, margin: "6px 0" }}>All done, {p.name}!</h2>
+      <div style={{ fontSize: 20, marginBottom: 4 }}>
+        Final score: <strong>{score}</strong>
+      </div>
+      <div style={{ fontSize: 16, opacity: 0.75, marginBottom: 28 }}>
+        Best streak: {bestStreak} in a row
+      </div>
+      <div style={{ display: "flex", gap: 12 }}>
+        <button onClick={onReplay} style={{ ...styles.nextBtn, background: p.accent }}>
+          Play again
+        </button>
+        <button onClick={onSwitch} style={{ ...styles.nextBtn, background: p.accent2 }}>
+          Switch player
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ---------- App ----------
+function App() {
+  const [player, setPlayer] = useState(null);
+  return player ? (
+    <Game playerKey={player} onExit={() => setPlayer(null)} />
+  ) : (
+    <Picker onPick={setPlayer} />
+  );
+}
+
+// ---------- Styles ----------
+const FONT_IMPORT = `@import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700&family=Playfair+Display:ital,wght@0,600;1,600&display=swap');`;
+
+const styles = {
+  pickerWrap: {
+    minHeight: "100vh",
+    width: "100%",
+    background: "linear-gradient(160deg, #f4f1ea, #eae3f5)",
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: "40px 20px",
+    boxSizing: "border-box",
+    fontFamily: "system-ui, sans-serif",
+  },
+  pickerHeader: { textAlign: "center", marginBottom: 36 },
+  pickerEyebrow: {
+    letterSpacing: 4,
+    fontSize: 12,
+    fontWeight: 700,
+    color: "#a8779c",
+    marginBottom: 10,
+  },
+  pickerTitle: { fontSize: 34, margin: 0, color: "#3d2b3f" },
+  pickerCards: { display: "flex", gap: 24, flexWrap: "wrap", justifyContent: "center" },
+  pickerCard: {
+    width: 220,
+    padding: "28px 20px",
+    borderRadius: 24,
+    border: "3px solid",
+    cursor: "pointer",
+    textAlign: "center",
+    boxShadow: "0 8px 24px rgba(0,0,0,0.08)",
+    transition: "transform 0.15s ease",
+  },
+  pickerName: { fontSize: 26, fontWeight: 700 },
+  pickerGrade: { fontSize: 13, fontWeight: 700, letterSpacing: 1, margin: "4px 0 10px" },
+  pickerTagline: { fontSize: 13, opacity: 0.75 },
+  gameWrap: {
+    minHeight: "100vh",
+    width: "100%",
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    padding: "24px 20px 40px",
+    boxSizing: "border-box",
+  },
+  topBar: {
+    width: "100%",
+    maxWidth: 560,
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 30,
+  },
+  smallBtn: {
+    background: "transparent",
+    border: "2px solid",
+    borderRadius: 999,
+    padding: "6px 14px",
+    fontSize: 13,
+    fontWeight: 700,
+    cursor: "pointer",
+  },
+  stage: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: 22,
+    marginTop: 20,
+  },
+  speakBtn: {
+    border: "none",
+    color: "white",
+    borderRadius: 999,
+    padding: "10px 22px",
+    fontSize: 15,
+    fontWeight: 700,
+    cursor: "pointer",
+  },
+  input: {
+    fontSize: 24,
+    padding: "12px 20px",
+    borderRadius: 16,
+    border: "3px solid",
+    outline: "none",
+    textAlign: "center",
+    width: 260,
+    background: "white",
+  },
+  submitBtn: {
+    border: "none",
+    color: "white",
+    borderRadius: 999,
+    padding: "12px 32px",
+    fontSize: 17,
+    fontWeight: 700,
+    cursor: "pointer",
+  },
+  revealWord: { fontSize: 30, fontWeight: 700, marginBottom: 8 },
+  milaHint: {
+    fontSize: 22,
+    fontWeight: 700,
+    letterSpacing: 3,
+    opacity: 0.55,
+  },
+  feedback: { fontSize: 17, fontWeight: 700, marginBottom: 18 },
+  nextBtn: {
+    border: "none",
+    color: "white",
+    borderRadius: 999,
+    padding: "12px 28px",
+    fontSize: 16,
+    fontWeight: 700,
+    cursor: "pointer",
+  },
+};
+
+const root = ReactDOM.createRoot(document.getElementById("root"));
+root.render(<App />);
+</script>
+</body>
+</html>
